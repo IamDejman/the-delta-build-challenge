@@ -1,1 +1,5 @@
 delta_build_challenge_data/
+.venv/
+__pycache__/
+.pytest_cache/
+.cache/
