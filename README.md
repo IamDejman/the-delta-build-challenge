@@ -47,9 +47,10 @@ Add `--no-llm` to force that.
 3. **Search** (`delta/search.py`). Claude parses the request into role, location, company and
    search terms. BM25 picks the top 40 profiles. Claude scores each for fit (0 to 3), writes why, and
    quotes the profile; code drops any quote that is not in the profile and anything below fit 2.
-   Results order by fit, then by the best route from the person searching.
+   Results order by fit, then by the strength of the best route.
 4. **Interfaces.** A CLI (`delta/cli.py`), a FastAPI service (`delta/api.py`) and a one-page
-   Next.js app (`web/`) where a member types a request and picks who is searching.
+   Next.js app (`web/`). A member types a request or taps one of the six example requests, picks
+   who is searching, and gets one row per person: who they are, why they fit, and who knows them.
 5. **Eval** (`eval/`). A hand-labelled golden set for the six requests: who must appear, who is
    acceptable, and decoys that look right but are not. `eval/run.py` scores a run and writes
    `results.md`. Names live only there; the ranking code has no names and no per-request rules.
@@ -121,6 +122,9 @@ Each time a choice came up, we took the simpler option. They are listed here wit
   acquaintances, so on its own it does not lift a route.
 - **Close needs 8 or more two-way messages.** On this data two-way threads have 2 to 7 messages or
   8 to 14, so 8 sits in the natural gap.
+- **Routes list strongest first.** When the searcher's own link ties another member's, theirs
+  leads and reads "You know them directly". A weaker link of their own still shows, below the
+  stronger route.
 - **The route says "Google contact note", not the note itself.** Tom's private notes stay private;
   the tier carries their meaning.
 
@@ -143,6 +147,13 @@ Each time a choice came up, we took the simpler option. They are listed here wit
 ### API and web interface
 
 - **The API reads the network once per process.** Restart it after running `ingest` again.
+- **One row per person on desktop.** Each result is a white card with three columns: person,
+  why they fit, route. Below 900px the columns stack inside the card.
+- **The six example requests are chips under the search box.** Tapping one runs it. They are
+  written out in `web/app/page.tsx`; `eval/golden.json` holds the same six with their answers.
+- **One accent colour.** White cards on a light background, near-black text, and blue for
+  actions, the selected chip and route strength. Members are told apart by name, not colour.
+- **The search lives in the URL** (`?q=...&as=tom`), so a search can be reloaded or shared.
 - **Next.js proxies `/api` to FastAPI** through a rewrite, so the browser talks to one origin and the
   API needs no CORS setup.
 
