@@ -49,3 +49,25 @@ def test_search_rejects_unknown_member_and_short_queries(client):
 
 def test_search_with_no_match_returns_an_empty_list(client):
     assert client.get("/api/search", params={"q": "astronaut"}).json()["results"] == []
+
+
+def intro_body(**overrides):
+    body = {"request": "python postgres", "person": "Ben Okoro", "evidence": "", "member": "anna", "tier": 1,
+            "searcher": "dan"}
+    return {**body, **overrides}
+
+
+def test_intro_drafts_a_note_to_the_member_on_the_route(client):
+    note = client.post("/api/intro", json=intro_body()).json()["note"]
+    assert note.startswith("Hi Anna,") and "Ben Okoro" in note and note.endswith("\nDan")
+
+
+def test_intro_goes_to_the_person_when_the_searcher_knows_them(client):
+    note = client.post("/api/intro", json=intro_body(member="dan", tier=3)).json()["note"]
+    assert note.startswith("Hi Ben,") and note.endswith("\nDan")
+
+
+def test_intro_rejects_unknown_members_and_bad_tiers(client):
+    assert client.post("/api/intro", json=intro_body(member="zoe")).status_code == 422
+    assert client.post("/api/intro", json=intro_body(searcher="zoe")).status_code == 422
+    assert client.post("/api/intro", json=intro_body(tier=4)).status_code == 422

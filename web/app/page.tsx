@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 
 type Member = { key: string; name: string };
 
@@ -31,7 +31,9 @@ type Status =
   | { kind: "idle" }
   | { kind: "loading" }
   | { kind: "error"; message: string }
-  | { kind: "done"; data: SearchResponse };
+  | { kind: "done"; data: SearchResponse; as: string };
+
+type Draft = { kind: "idle" | "loading" | "error" } | { kind: "ready"; note: string; copied: boolean };
 
 // The six example requests from the brief; eval/golden.json scores the same six.
 const EXAMPLES = [
@@ -56,6 +58,80 @@ function initials(name: string): string {
     .toUpperCase();
 }
 
+// A note from the searcher to the member on the best route (or to the person when the searcher knows
+// them directly). The member edits, copies and sends it themselves; nothing is sent from here.
+function IntroDraft({ request, searcher, result }: { request: string; searcher: string; result: Result }) {
+  const [draft, setDraft] = useState<Draft>({ kind: "idle" });
+  const noteRef = useRef<HTMLTextAreaElement>(null);
+  const id = useId();
+  const best = result.routes[0];
+  const to = best.you ? result.name.split(" ")[0] : best.name;
+
+  async function write() {
+    setDraft({ kind: "loading" });
+    try {
+      const res = await fetch("/api/intro", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          request,
+          person: result.name,
+          evidence: result.evidence,
+          member: best.member,
+          tier: best.tier,
+          searcher: searcher || null,
+        }),
+      });
+      if (!res.ok) throw new Error(`Draft failed (${res.status})`);
+      const { note } = (await res.json()) as { note: string };
+      setDraft({ kind: "ready", note, copied: false });
+    } catch {
+      setDraft({ kind: "error" });
+    }
+  }
+
+  async function copy(note: string) {
+    try {
+      await navigator.clipboard.writeText(note);
+    } catch {
+      // Clipboard API blocked (embedded browsers): copy the selection, or leave it selected to copy by hand.
+      noteRef.current?.select();
+      if (!document.execCommand("copy")) return;
+    }
+    setDraft({ kind: "ready", note, copied: true });
+  }
+
+  if (draft.kind === "ready") {
+    return (
+      <div className="draft open">
+        <label htmlFor={id} className="sr-only">
+          Note to {to}
+        </label>
+        <textarea
+          id={id}
+          ref={noteRef}
+          rows={8}
+          value={draft.note}
+          onChange={(e) => setDraft({ kind: "ready", note: e.target.value, copied: false })}
+          autoFocus
+        />
+        <button type="button" onClick={() => void copy(draft.note)}>
+          {draft.copied ? "Copied" : "Copy"}
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="draft">
+      <button type="button" disabled={draft.kind === "loading"} onClick={() => void write()}>
+        {draft.kind === "loading" ? "Drafting…" : <>Draft a note to <span translate="no">{to}</span></>}
+      </button>
+      {draft.kind === "error" ? <p className="error">Couldn’t draft the note. Try again.</p> : null}
+    </div>
+  );
+}
+
 export default function Page() {
   const [members, setMembers] = useState<Member[]>([]);
   const [searcher, setSearcher] = useState("");
@@ -70,7 +146,7 @@ export default function Page() {
     try {
       const res = await fetch(`/api/search?${params}`);
       if (!res.ok) throw new Error(`Search failed (${res.status})`);
-      setStatus({ kind: "done", data: (await res.json()) as SearchResponse });
+      setStatus({ kind: "done", data: (await res.json()) as SearchResponse, as });
     } catch (error) {
       const offline = error instanceof TypeError; // fetch rejects with TypeError when the API is unreachable
       const message = offline ? "Can’t reach the search service" : error instanceof Error ? error.message : "Search failed";
@@ -186,7 +262,7 @@ export default function Page() {
               <span>Why they fit</span>
               <span>Route</span>
             </div>
-            <ol className="results">
+            <ol key={`${status.data.request}|${status.as}`} className="results">
               {status.data.results.map((r) => (
                 <li key={r.url || r.name} className="person">
                   <div className="ident">
@@ -233,6 +309,9 @@ export default function Page() {
                         </li>
                       ))}
                     </ul>
+                  ) : null}
+                  {r.routes.length > 0 ? (
+                    <IntroDraft request={status.data.request} searcher={status.as} result={r} />
                   ) : null}
                 </li>
               ))}
