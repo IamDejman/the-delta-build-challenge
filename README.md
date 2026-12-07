@@ -88,7 +88,7 @@ push decoys out. A full run of the six requests takes about two and a half minut
   Delta's stack, and it gives non-technical members a web page. The cost is three processes to run
   locally.
 - **An LLM in the loop.** Claude reads intent ("backed at pre-seed", "left in the last year") far
-  better than keywords, at the cost of about 25 seconds per uncached query and one API call.
+  better than keywords, at the cost of 20 to 25 seconds per uncached query and one API call.
   Answers are cached on disk, and search still works without it.
 - **Keyword tiers.** Relationship tiers come from a short table of word stems. They are easy to read
   and test, but miss warmth phrased in other ways or other languages.

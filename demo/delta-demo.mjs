@@ -15,7 +15,7 @@ export default {
   steps: [
     { caption: "Pick an example request" },
     { click: { role: "button", name: CFO } },
-    { caption: "Claude reads and ranks the profiles" },
+    { caption: "The LLM reads and ranks the profiles" },
     { wait: "button.example.current:has-text('fractional CFO')", realtime: true, timeout: 120000, hold: 400 },
     { caption: "Every match comes with a route" },
     { scroll: ".output", offset: 24, hold: 3800 },
