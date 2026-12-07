@@ -23,3 +23,16 @@ Each time a choice came up, we took the simpler option. They are listed here wit
   URLs that contain a comma are split correctly.
 - **Locations are stored as given and compared at city level** (`Berlin Metropolitan Area` and
   `Berlin, Germany` are both `berlin`).
+
+### Relationship strength
+
+- **Four tiers, no numeric score.** Close, Know well, Acquainted, Connected. The highest tier any
+  signal reaches wins; ties break on years since connecting, then message count.
+- **Keyword stems, not a classifier.** Notes and message texts map to families through one table of
+  short stems in `delta/strength.py`. Unmatched note text counts as Acquainted.
+- **"Congrats on the new role" is polite, not warm.** It is the kind of message people send to
+  acquaintances, so on its own it does not lift a route.
+- **Close needs 8 or more two-way messages.** On this data two-way threads have 2 to 7 messages or
+  8 to 14, so 8 sits in the natural gap.
+- **The route says "Google contact note", not the note itself.** Tom's private notes stay private;
+  the tier carries their meaning.
