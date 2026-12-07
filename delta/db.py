@@ -45,7 +45,8 @@ CREATE TABLE edge (
     sent int NOT NULL,
     received int NOT NULL,
     last_message date,
-    texts text[] NOT NULL,
+    warm boolean NOT NULL,
+    practical boolean NOT NULL,
     PRIMARY KEY (member, person_id)
 );
 """
@@ -71,9 +72,9 @@ def save(net: Network, conninfo: str | None = None) -> None:
             ],
         )
         cur.executemany(
-            "INSERT INTO edge VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+            "INSERT INTO edge VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
             [
-                (e.member, e.person_id, e.connected_on, e.note, e.sent, e.received, e.last_message, e.texts)
+                (e.member, e.person_id, e.connected_on, e.note, e.sent, e.received, e.last_message, e.warm, e.practical)
                 for e in net.edges.values()
             ],
         )
@@ -94,8 +95,5 @@ def load_network(conninfo: str | None = None) -> Network:
                 role=role, company=company, role_source=role_source,
             )
         for row in cur.execute("SELECT * FROM edge ORDER BY member, person_id"):
-            member, person_id, connected_on, note, sent, received, last_message, texts = row
-            net.edges[(member, person_id)] = Edge(
-                member, person_id, connected_on, note, sent, received, last_message, list(texts)
-            )
+            net.edges[(row[0], row[1])] = Edge(*row)
     return net

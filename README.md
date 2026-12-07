@@ -115,7 +115,8 @@ Each time a choice came up, we took the simpler option. They are listed here wit
 - **Four tiers, no numeric score.** Close, Know well, Acquainted, Connected. The highest tier any
   signal reaches wins; ties break on years since connecting, then message count.
 - **Keyword stems, not a classifier.** Notes and message texts map to families through one table of
-  short stems in `delta/strength.py`. Unmatched note text counts as Acquainted.
+  short stems in `delta/strength.py`. Unmatched note text counts as Acquainted. Messages are reduced
+  to two flags at ingest, so the tiers never need the text again.
 - **"Congrats on the new role" is polite, not warm.** It is the kind of message people send to
   acquaintances, so on its own it does not lift a route.
 - **Close needs 8 or more two-way messages.** On this data two-way threads have 2 to 7 messages or
@@ -150,7 +151,6 @@ Each time a choice came up, we took the simpler option. They are listed here wit
 - Grow the golden set past six requests, and add requests where the answer is nobody.
 - Sign-in per member, so "searching as" comes from the session and each member's private notes stay
   theirs.
-- An opt-out list applied at ingest, so anyone in the networks can ask to be left out.
 - A "draft the intro" button that writes the ask to the member on the best route.
 - Feedback on results ("intro made", "not relevant") to tune the tiers and the rerank.
 - Postgres full-text search or embeddings once the pool is too big to score in memory.
@@ -158,20 +158,27 @@ Each time a choice came up, we took the simpler option. They are listed here wit
 ## Consent and GDPR
 
 The people in these networks never agreed to be searched by this group, so the tool treats their
-data as borrowed:
+data as borrowed.
 
-- **Private to the group.** It runs locally with no public deployment. The data pack and anything
-  derived from it (`.cache/`) are gitignored and never committed.
-- **Minimum data shown.** Results show name, role, location, LinkedIn URL and the route. Emails are
-  used only to match records and are never displayed. Google contact notes and message texts set the
-  tier but are never shown.
+- **Lawful basis: legitimate interest.** A small private group looking for warm introductions has
+  a real interest, the people found expect to be reachable through LinkedIn, and nothing is sent
+  to them. Asking about 540 people for consent first is not practical. The balancing test holds
+  only while the safeguards below stay in place.
+- **Opt-out.** Anyone can ask to be left out. Add their LinkedIn URL or email, one per line, to
+  `optout.txt` at the repo root (gitignored) and run `ingest` again: they and every relationship
+  to them are removed. Clear `.cache/llm` at the same time.
+- **Message text is never stored.** Ingest reads each message once, keeps two flags (warm,
+  practical) plus counts and the last date, and drops the text. Postgres holds no message content.
+- **Private notes stay private.** A member's Google contact note can raise a tier ("Tom: close"),
+  and everyone in the group sees that tier, but the note itself is never shown or sent anywhere.
+- **Minimum data shown.** Results show name, role, location, LinkedIn URL and the routes. Emails
+  are used only to match records and are never displayed.
 - **Minimum data sent out.** Claude sees role, location, about, skills and work history. It never
   sees names, emails, notes or messages. For production, use the Anthropic API under a data
   processing agreement.
-- **Purpose.** Finding a warm route to ask for an introduction. Nothing is sent to the people found;
-  a member decides whether to reach out.
-- **Deletion.** Ingest rebuilds every table from the files, so removing someone from the files and
-  re-running ingest removes them fully. Clear `.cache/llm` at the same time.
-- **Open questions before wider use.** A lawful basis (likely legitimate interest, with a balancing
-  test), a way for people to see and object to what is held about them (the opt-out list above), and
-  a retention period for exports and message history.
+- **Private to the group.** It runs locally with no public deployment. The data pack, `optout.txt`
+  and anything derived from the data (`.cache/`) are gitignored and never committed.
+- **Deletion.** Ingest rebuilds every table from the files, so a re-run after an opt-out or after
+  removing an export leaves nothing behind in Postgres.
+- **Still open before wider use.** Sign-in per member, a retention period for the exports, and a
+  way for people to see what is held about them.

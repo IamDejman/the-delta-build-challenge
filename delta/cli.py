@@ -10,10 +10,12 @@ from . import db, ingest, search
 
 def cmd_ingest(args: argparse.Namespace) -> None:
     net = ingest.load(args.data, today=args.today)
+    opted_out = ingest.apply_optout(net, ingest.read_optout(args.optout))
     db.save(net)
     google_only = sum(1 for p in net.people.values() if p.id.startswith("google:"))
     print(f"Loaded {len(net.members)} members, {len(net.people)} people "
-          f"({google_only} from Google contacts only), {len(net.edges)} relationships.")
+          f"({google_only} from Google contacts only), {len(net.edges)} relationships. "
+          f"Opted out: {opted_out}.")
 
 
 def cmd_search(args: argparse.Namespace) -> None:
@@ -30,6 +32,7 @@ def main(argv: list[str] | None = None) -> None:
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("ingest", help="Load the exports into Postgres")
     p.add_argument("--data", default=ingest.DEFAULT_DATA_DIR)
+    p.add_argument("--optout", default=ingest.DEFAULT_OPTOUT, help="File of LinkedIn URLs or emails to leave out")
     p.add_argument("--today", type=date.fromisoformat, default=date.today())
     p.set_defaults(func=cmd_ingest)
     p = sub.add_parser("search", help="Find people for a request")

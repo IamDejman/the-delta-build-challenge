@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
+from typing import TYPE_CHECKING
 
-from .ingest import Edge, Network
+if TYPE_CHECKING:  # ingest imports message_signals from here
+    from .ingest import Edge, Network
 
 CONNECTED, ACQUAINTED, KNOW_WELL, CLOSE = range(4)
 TIER_NAMES = ["connected", "acquainted", "know well", "close"]
@@ -40,6 +42,11 @@ def _has(texts: list[str], stems: tuple[str, ...]) -> bool:
     return any(stem in text.lower() for text in texts for stem in stems)
 
 
+def message_signals(text: str) -> tuple[bool, bool]:
+    """(warm, practical) for one message. Ingest keeps these flags and drops the text."""
+    return _has([text], WARM_STEMS), _has([text], PRACTICAL_STEMS)
+
+
 def note_tier(note: str) -> int:
     if not note.strip():
         return CONNECTED
@@ -54,8 +61,7 @@ def message_tier(edge: Edge, today: date) -> int:
     if total == 0:
         return CONNECTED
     two_way = edge.sent > 0 and edge.received > 0
-    warm = _has(edge.texts, WARM_STEMS)
-    practical = _has(edge.texts, PRACTICAL_STEMS)
+    warm, practical = edge.warm, edge.practical
     recent = edge.last_message is not None and (today - edge.last_message).days <= RECENT_DAYS
     if two_way and warm and recent and total >= CLOSE_MIN_MESSAGES:
         return CLOSE

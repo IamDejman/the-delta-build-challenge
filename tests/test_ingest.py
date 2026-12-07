@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from delta.ingest import Person, company_from_headline, dedupe_connections, load, read_connections, resolve_role
+from delta.ingest import Person, apply_optout, company_from_headline, dedupe_connections, load, read_connections, resolve_role
 
 FIXTURE = Path(__file__).parent / "fixtures" / "data"
 TODAY = date(2026, 12, 7)
@@ -103,3 +103,19 @@ def test_company_from_headline():
     assert company_from_headline("Founder & CEO at Taxfix 🚀") == "Taxfix"
     assert company_from_headline("CEO @ Quillbase | Business Angel | Berlin") == "Quillbase"
     assert company_from_headline("Founder, Brightloop (battery recycling)") == ""
+
+
+def test_message_text_is_reduced_to_signals(net):
+    edges = list(net.edges.values())
+    assert not any(hasattr(e, "texts") for e in edges)
+    assert any(e.warm or e.practical for e in edges)
+
+
+def test_optout_removes_people_and_their_relationships():
+    net = load(FIXTURE, today=TODAY)
+    ids = {"linkedin.com/in/ben-okoro", "linkedin.com/in/carla-diaz"}
+    assert ids <= net.people.keys()
+    entries = ["https://www.linkedin.com/in/Ben-Okoro/", "Carla.Díaz@Example.com"]  # URL and email forms
+    assert apply_optout(net, entries) == 2
+    assert not ids & net.people.keys()
+    assert all(pid in net.people for _, pid in net.edges)

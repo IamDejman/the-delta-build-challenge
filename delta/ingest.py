@@ -11,8 +11,10 @@ from datetime import date, datetime
 from pathlib import Path
 
 from .normalize import clean_name, norm_email, norm_name, norm_url
+from .strength import message_signals
 
 DEFAULT_DATA_DIR = Path(__file__).resolve().parent.parent / "delta_build_challenge_data"
+DEFAULT_OPTOUT = Path(__file__).resolve().parent.parent / "optout.txt"
 
 # A recipient URL can contain a comma ("...-francië,-van-46"), so split only before a new URL.
 RECIPIENT_SPLIT = re.compile(r",\s*(?=https?://)")
@@ -53,7 +55,14 @@ class Edge:
     sent: int = 0  # messages from the member to the person
     received: int = 0
     last_message: date | None = None
-    texts: list[str] = field(default_factory=list)
+    warm: bool = False  # any message with a warm signal (birthday, dinner, ...)
+    practical: bool = False  # any message with a practical signal (call, deck, intro, ...)
+
+    def add_message_text(self, text: str) -> None:
+        """Keep only the strength signals; the message text itself is never stored."""
+        warm, practical = message_signals(text)
+        self.warm = self.warm or warm
+        self.practical = self.practical or practical
 
 
 @dataclass
@@ -176,7 +185,7 @@ def _add_messages(net: Network, member: Member, messages: list[dict[str, str]]) 
                 edge.sent += 1
             else:
                 edge.received += 1
-            edge.texts.append(m["CONTENT"])
+            edge.add_message_text(m["CONTENT"])
             if when and (edge.last_message is None or when > edge.last_message):
                 edge.last_message = when
 
@@ -215,6 +224,29 @@ def _add_google_contacts(net: Network, member: Member, path: Path) -> None:
             if email:
                 person.emails.add(email)
         net.edge(member.key, pid).note = row["Notes"].strip()
+
+
+def read_optout(path: Path | str) -> list[str]:
+    """One LinkedIn URL or email per line; blank lines and # comments are skipped."""
+    path = Path(path)
+    if not path.exists():
+        return []
+    lines = (line.strip() for line in path.read_text(encoding="utf-8").splitlines())
+    return [line for line in lines if line and not line.startswith("#")]
+
+
+def apply_optout(net: Network, entries: list[str]) -> int:
+    """Remove everyone who asked to be left out, with all their relationships. Returns how many."""
+    emails = {norm_email(e) for e in entries if "@" in e and "/" not in e}
+    urls = {norm_url(e) for e in entries if "/" in e}
+    gone = {
+        pid for pid, p in net.people.items()
+        if (p.url and norm_url(p.url) in urls) or (p.emails & emails)
+    }
+    for pid in gone:
+        del net.people[pid]
+    net.edges = {key: e for key, e in net.edges.items() if key[1] not in gone}
+    return len(gone)
 
 
 def load(data_dir: Path | str = DEFAULT_DATA_DIR, today: date | None = None) -> Network:

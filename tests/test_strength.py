@@ -20,8 +20,11 @@ TODAY = date(2026, 12, 7)
 FIXTURE = Path(__file__).parent / "fixtures" / "data"
 
 
-def edge(**kw) -> Edge:
-    return Edge(member=kw.pop("member", "anna"), person_id=kw.pop("person_id", "p"), **kw)
+def edge(texts: list[str] | None = None, **kw) -> Edge:
+    e = Edge(member=kw.pop("member", "anna"), person_id=kw.pop("person_id", "p"), **kw)
+    for text in texts or []:
+        e.add_message_text(text)
+    return e
 
 
 WARM = ["Happy birthday!!", "Great seeing you last week, let's do dinner again soon"]
