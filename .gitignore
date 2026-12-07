@@ -1,1 +1,11 @@
 delta_build_challenge_data/
+.venv/
+__pycache__/
+.pytest_cache/
+.cache/
+web/node_modules/
+web/.next/
+web/next-env.d.ts
+web/*.tsbuildinfo
+.env
+optout.txt
