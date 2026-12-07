@@ -54,3 +54,9 @@ Each time a choice came up, we took the simpler option. They are listed here wit
   which stays out of the repository.
 - **Server-side refusal fallback is on** (`fallbacks: "default"`), so a declined request is retried on
   the model Anthropic recommends instead of failing.
+
+### API and web interface
+
+- **The API reads the network once per process.** Restart it after running `ingest` again.
+- **Next.js proxies `/api` to FastAPI** through a rewrite, so the browser talks to one origin and the
+  API needs no CORS setup.
