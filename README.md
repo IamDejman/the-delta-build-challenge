@@ -1,6 +1,90 @@
 # Pooled network search
 
-Draft. Completed in the last build step.
+Four friends pool their LinkedIn and Google networks. Ask in plain language ("angel investors in
+Berlin who back B2B SaaS") and get ranked people, each with why they fit, a quote from their profile
+as evidence, and the best route: who in the group knows them, and how well.
+
+## How to run
+
+Needs Python 3 (built on 3.15), Node 20+, and a local Postgres 14+. Put the data pack in
+`delta_build_challenge_data/` at the repo root (it is gitignored).
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+createdb delta
+cp .env.example .env        # add ANTHROPIC_API_KEY, or run `ant auth login` instead
+.venv/bin/python -m delta.cli ingest
+.venv/bin/python -m delta.cli search "Fractional CFO for a seed startup" --as tom
+```
+
+Web page for the rest of the group (two terminals):
+
+```bash
+.venv/bin/uvicorn delta.api:app --port 8000
+npm --prefix web install && npm --prefix web run dev     # open http://localhost:3000
+```
+
+Eval and tests:
+
+```bash
+.venv/bin/python -m eval.run           # runs the six example requests into results.md
+createdb delta_test && .venv/bin/pytest
+```
+
+Without an API key everything still runs: search falls back to retrieval only and says so.
+Add `--no-llm` to force that.
+
+## Approach
+
+1. **Ingest and merge** (`delta/ingest.py`). Read the four LinkedIn exports, the Google contacts
+   and the enrichment file. LinkedIn rows merge on normalised profile URL; Google contacts attach by
+   email, then by a name that is unique in the pool; the rest become Google-only people. The current
+   role comes from the enrichment headline, else the most common Connections record. The result is
+   543 people and 975 member-to-person relationships, stored in Postgres (`delta/db.py`).
+2. **Relationship strength** (`delta/strength.py`). Each relationship gets one of four tiers from
+   Tom's Google notes and the message history (two-way, warm, recent, how many). A route reads like
+   `Jonas: close (11 messages, two-way, last Oct 2026; connected since 2020)`.
+3. **Search** (`delta/search.py`). Claude parses the request into role, location, company and
+   search terms. BM25 picks the top 40 profiles. Claude scores each for fit (0 to 3), writes why, and
+   quotes the profile; code drops any quote that is not in the profile and anything below fit 2.
+   Results order by fit, then by the best route from the person searching.
+4. **Interfaces.** A CLI (`delta/cli.py`), a FastAPI service (`delta/api.py`) and a one-page
+   Next.js app (`web/`) where a member types a request and picks who is searching.
+5. **Eval** (`eval/`). A hand-labelled golden set for the six requests: who must appear, who is
+   acceptable, and decoys that look right but are not. `eval/run.py` scores a run and writes
+   `results.md`. Names live only there; the ranking code has no names and no per-request rules.
+
+## Results
+
+`results.md` holds the full output for the six example requests, run with Claude's rerank as the
+whole group.
+
+| Request | Expected in top 5 | Decoys shown |
+|---|---|---|
+| 1 | 3 of 3 | 0 |
+| 2 | 2 of 2 | 0 |
+| 3 | 2 of 2 | 0 |
+| 4 | 2 of 2 | 0 |
+| 5 | 2 of 2 | 0 |
+| 6 | 2 of 2 | 0 |
+
+Retrieval alone (`--no-llm`) finds 12 of 13 and shows 5 decoys in the top 5. Every expected person
+is in the top 40 handed to Claude (a test checks this), so the rerank's job is to read intent and
+push decoys out. A full run of the six requests takes about two and a half minutes uncached.
+
+## Trade-offs
+
+- **Stack.** The spec planned SQLite and a CLI. We moved to Postgres, FastAPI and Next.js on
+  request, so non-technical members get a web page. The cost is three processes to run locally.
+- **An LLM in the loop.** Claude reads intent ("backed at pre-seed", "left in the last year") far
+  better than keywords, at the cost of a few seconds and one API call per new query. Answers are
+  cached on disk, and search still works without it.
+- **Keyword tiers.** Relationship tiers come from a short table of word stems. They are easy to read
+  and test, but miss warmth phrased in other ways or other languages.
+- **Rebuild on every ingest.** Simple and always consistent with the files, but slow at a much
+  larger scale and it cannot keep anything users add in the app.
+- **No sign-in.** Anyone who can reach the page can search as any member. Fine on one laptop; not
+  fine on a server.
 
 ## Simpler choices
 
@@ -60,3 +144,34 @@ Each time a choice came up, we took the simpler option. They are listed here wit
 - **The API reads the network once per process.** Restart it after running `ingest` again.
 - **Next.js proxies `/api` to FastAPI** through a rewrite, so the browser talks to one origin and the
   API needs no CORS setup.
+
+## What's next
+
+- Grow the golden set past six requests, and add requests where the answer is nobody.
+- Sign-in per member, so "searching as" comes from the session and each member's private notes stay
+  theirs.
+- An opt-out list applied at ingest, so anyone in the networks can ask to be left out.
+- A "draft the intro" button that writes the ask to the member on the best route.
+- Feedback on results ("intro made", "not relevant") to tune the tiers and the rerank.
+- Postgres full-text search or embeddings once the pool is too big to score in memory.
+
+## Consent and GDPR
+
+The people in these networks never agreed to be searched by this group, so the tool treats their
+data as borrowed:
+
+- **Private to the group.** It runs locally with no public deployment. The data pack and anything
+  derived from it (`.cache/`) are gitignored and never committed.
+- **Minimum data shown.** Results show name, role, location, LinkedIn URL and the route. Emails are
+  used only to match records and are never displayed. Google contact notes and message texts set the
+  tier but are never shown.
+- **Minimum data sent out.** Claude sees role, location, about, skills and work history. It never
+  sees names, emails, notes or messages. For production, use the Anthropic API under a data
+  processing agreement.
+- **Purpose.** Finding a warm route to ask for an introduction. Nothing is sent to the people found;
+  a member decides whether to reach out.
+- **Deletion.** Ingest rebuilds every table from the files, so removing someone from the files and
+  re-running ingest removes them fully. Clear `.cache/llm` at the same time.
+- **Open questions before wider use.** A lawful basis (likely legitimate interest, with a balancing
+  test), a way for people to see and object to what is held about them (the opt-out list above), and
+  a retention period for exports and message history.
