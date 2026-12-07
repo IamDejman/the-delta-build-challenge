@@ -51,9 +51,18 @@ Add `--no-llm` to force that.
 4. **Interfaces.** A CLI (`delta/cli.py`), a FastAPI service (`delta/api.py`) and a one-page
    Next.js app (`web/`). A member types a request or taps one of the six example requests, picks
    who is searching, and gets one row per person: who they are, why they fit, and who knows them.
-5. **Eval** (`eval/`). A hand-labelled golden set for the six requests: who must appear, who is
-   acceptable, and decoys that look right but are not. `eval/run.py` scores a run and writes
-   `results.md`. Names live only there; the ranking code has no names and no per-request rules.
+5. **Eval** (`eval/`). An AI-labelled golden set for the six requests (I spot-checked three by
+   hand): who must appear, who is acceptable, and decoys that look right but are not.
+   `eval/run.py` scores a run and writes `results.md`. Names live only there; the ranking code has
+   no names and no per-request rules.
+
+## Assumptions
+
+- **"Open to a new role"** means the profile says so.
+- **DACH** is Germany, Austria and Switzerland.
+- **"In the last two years"** means since 7 December 2024, two years before the build day.
+- **Fit ranks before route, on purpose.** A strong match through a weak route comes above a weak
+  match through a close friend: an introduction is only worth asking for if the person fits.
 
 ## Results
 
@@ -75,17 +84,25 @@ push decoys out. A full run of the six requests takes about two and a half minut
 
 ## Trade-offs
 
-- **Stack.** The spec planned SQLite and a CLI. We moved to Postgres, FastAPI and Next.js on
-  request, so non-technical members get a web page. The cost is three processes to run locally.
+- **Stack.** The spec planned SQLite and a CLI. I chose Postgres, FastAPI and Next.js to match
+  Delta's stack, and it gives non-technical members a web page. The cost is three processes to run
+  locally.
 - **An LLM in the loop.** Claude reads intent ("backed at pre-seed", "left in the last year") far
-  better than keywords, at the cost of a few seconds and one API call per new query. Answers are
-  cached on disk, and search still works without it.
+  better than keywords, at the cost of 20 to 25 seconds per uncached query and one API call.
+  Answers are cached on disk, and search still works without it.
 - **Keyword tiers.** Relationship tiers come from a short table of word stems. They are easy to read
   and test, but miss warmth phrased in other ways or other languages.
 - **Rebuild on every ingest.** Simple and always consistent with the files, but slow at a much
   larger scale and it cannot keep anything users add in the app.
 - **No sign-in.** Anyone who can reach the page can search as any member. Fine on one laptop; not
   fine on a server.
+
+## Known limits
+
+- **The golden set is six requests.** The scores show the method works on these six, not that it
+  generalises.
+- **Unseen queries can surface weak matches.** One query outside the golden set gave a weak match
+  drawn from the experience field, which is unverified history.
 
 ## Simpler choices
 
@@ -137,12 +154,10 @@ Each time a choice came up, we took the simpler option. They are listed here wit
   is dropped. Below fit 2 is dropped. Order is fit, then the best route's tier.
 - **Without Claude, relevance alone orders results.** Route tier only breaks ties between equal fit
   scores; with no fit score it would push weak matches with close friends above strong matches.
-- **Names are not sent to Claude.** The reranker sees role, location, about, skills and history, which
-  is all it needs; names stay local.
+- **Name fields are not sent to Claude.** The reranker sees role, location, about, skills and
+  history, which is all it needs; the name fields stay local.
 - **The LLM cache is local and gitignored** (`.cache/llm`). It holds text derived from the data pack,
   which stays out of the repository.
-- **Server-side refusal fallback is on** (`fallbacks: "default"`), so a declined request is retried on
-  the model Anthropic recommends instead of failing.
 
 ### API and web interface
 
@@ -156,6 +171,16 @@ Each time a choice came up, we took the simpler option. They are listed here wit
 - **The search lives in the URL** (`?q=...&as=tom`), so a search can be reloaded or shared.
 - **Next.js proxies `/api` to FastAPI** through a rewrite, so the browser talks to one origin and the
   API needs no CORS setup.
+
+## How I used AI
+
+- **Claude Code wrote the code** from my spec and build order, under rules I set: emails are
+  match keys only, and the ranking code holds no names or per-request rules.
+- **Claude Opus 5.5 runs inside the product**, parsing each request and reranking the top 40.
+- **Claude labelled the golden set**, and I spot-checked three by hand.
+- **I caught a results run made without the rerank.** It showed the 5 decoys that retrieval alone
+  lets through, so I reran it with Claude's rerank.
+- **I hand-checked the quotes and labels** in the results.
 
 ## What's next
 
@@ -185,11 +210,13 @@ data as borrowed.
 - **Minimum data shown.** Results show name, role, location, LinkedIn URL and the routes. Emails
   are used only to match records and are never displayed.
 - **Minimum data sent out.** Claude sees role, location, about, skills and work history. It never
-  sees names, emails, notes or messages. For production, use the Anthropic API under a data
+  sees name fields, emails, notes or messages. For production, use the Anthropic API under a data
   processing agreement.
 - **Private to the group.** It runs locally with no public deployment. The data pack, `optout.txt`
   and anything derived from the data (`.cache/`) are gitignored and never committed.
 - **Deletion.** Ingest rebuilds every table from the files, so a re-run after an opt-out or after
   removing an export leaves nothing behind in Postgres.
+- **Tell the contacts.** People whose data the group holds should be told it is processed, by
+  whom, why, and how to opt out (GDPR Article 14, since the data did not come from them).
 - **Still open before wider use.** Sign-in per member, a retention period for the exports, and a
   way for people to see what is held about them.
