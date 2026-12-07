@@ -19,6 +19,15 @@ class MemberOut(BaseModel):
     name: str
 
 
+class RouteOut(BaseModel):
+    member: str
+    name: str  # first name of the group member
+    you: bool  # the person searching knows them directly
+    tier: int  # 0 connected, 1 acquainted, 2 know well, 3 close
+    tier_name: str
+    reason: str
+
+
 class ResultOut(BaseModel):
     name: str
     role: str
@@ -28,8 +37,7 @@ class ResultOut(BaseModel):
     fit: int | None
     why: str
     evidence: str
-    best_route: str
-    other_routes: list[str]
+    routes: list[RouteOut]  # strongest first; the searcher's own link leads
 
 
 class SearchOut(BaseModel):
@@ -73,8 +81,17 @@ def run_search(
                 fit=r.fit,
                 why=r.why,
                 evidence=r.evidence,
-                best_route=r.route_lines[0] if r.route_lines else "",
-                other_routes=r.route_lines[1:],
+                routes=[
+                    RouteOut(
+                        member=rt.member,
+                        name=net.members[rt.member].name.split()[0],
+                        you=rt.member == searcher,
+                        tier=rt.tier,
+                        tier_name=rt.tier_name,
+                        reason=rt.reason,
+                    )
+                    for rt in sorted(r.routes, key=lambda rt: rt.member != searcher)
+                ],
             )
             for r in results
         ],

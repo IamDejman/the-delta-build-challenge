@@ -30,8 +30,9 @@ def test_search_returns_people_with_routes(client):
     assert body["used_claude"] is False
     top = body["results"][0]
     assert top["name"] == "Ben Okoro"
-    assert top["best_route"].startswith("You know them directly: close")
-    assert top["other_routes"][0].startswith("Anna: acquainted")
+    first, second = top["routes"]
+    assert (first["member"], first["you"], first["tier_name"]) == ("dan", True, "close")
+    assert (second["name"], second["you"], second["tier"]) == ("Anna", False, 1)
 
 
 def test_search_rejects_unknown_member_and_short_queries(client):

@@ -4,6 +4,15 @@ import { type FormEvent, useEffect, useState } from "react";
 
 type Member = { key: string; name: string };
 
+type Route = {
+  member: string;
+  name: string;
+  you: boolean;
+  tier: number;
+  tier_name: string;
+  reason: string;
+};
+
 type Result = {
   name: string;
   role: string;
@@ -13,8 +22,7 @@ type Result = {
   fit: number | null;
   why: string;
   evidence: string;
-  best_route: string;
-  other_routes: string[];
+  routes: Route[];
 };
 
 type SearchResponse = { request: string; used_claude: boolean; results: Result[] };
@@ -26,6 +34,18 @@ type Status =
   | { kind: "done"; data: SearchResponse };
 
 const FIT_LABEL: Record<number, string> = { 3: "Strong match", 2: "Good match" };
+const TIER_LABEL = ["Connected", "Acquainted", "Know well", "Close"];
+const HUES = 4;
+
+function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0])
+    .join("")
+    .toUpperCase();
+}
 
 export default function Page() {
   const [members, setMembers] = useState<Member[]>([]);
@@ -43,7 +63,9 @@ export default function Page() {
       if (!res.ok) throw new Error(`Search failed (${res.status})`);
       setStatus({ kind: "done", data: (await res.json()) as SearchResponse });
     } catch (error) {
-      setStatus({ kind: "error", message: error instanceof Error ? error.message : "Search failed" });
+      const offline = error instanceof TypeError; // fetch rejects with TypeError when the API is unreachable
+      const message = offline ? "Can’t reach the search service" : error instanceof Error ? error.message : "Search failed";
+      setStatus({ kind: "error", message });
     }
   }
 
@@ -70,12 +92,17 @@ export default function Page() {
   }
 
   const loading = status.kind === "loading";
+  const hueOf = new Map(members.map((m, i) => [m.key, i % HUES]));
+  const memberInitials = new Map(members.map((m) => [m.key, initials(m.name)]));
 
   return (
     <main>
-      <h1>Who Do We Know?</h1>
-      <form onSubmit={onSubmit}>
-        <label htmlFor="request">Request</label>
+      <h1>Who do we know?</h1>
+
+      <form className="composer" onSubmit={onSubmit}>
+        <label htmlFor="request" className="sr-only">
+          Request
+        </label>
         <textarea
           id="request"
           name="request"
@@ -93,16 +120,29 @@ export default function Page() {
           required
           minLength={3}
         />
-        <div className="row">
-          <label htmlFor="searcher">Searching as</label>
-          <select id="searcher" value={searcher} onChange={(e) => setSearcher(e.target.value)}>
-            <option value="">Anyone in the group</option>
-            {members.map((m) => (
-              <option key={m.key} value={m.key}>
-                {m.name}
-              </option>
+        <div className="composer-foot">
+          <fieldset className="as">
+            <legend className="sr-only">Searching as</legend>
+            <label className="chip">
+              <input type="radio" name="as" value="" checked={searcher === ""} onChange={() => setSearcher("")} />
+              Whole group
+            </label>
+            {members.map((m, i) => (
+              <label key={m.key} className="chip">
+                <input
+                  type="radio"
+                  name="as"
+                  value={m.key}
+                  checked={searcher === m.key}
+                  onChange={() => setSearcher(m.key)}
+                />
+                <span className={`dot hue-${i % HUES}`} aria-hidden="true">
+                  {initials(m.name)}
+                </span>
+                {m.name.split(" ")[0]}
+              </label>
             ))}
-          </select>
+          </fieldset>
           <button type="submit" disabled={loading}>
             {loading ? "Searching…" : "Search"}
           </button>
@@ -110,36 +150,65 @@ export default function Page() {
       </form>
 
       <section aria-live="polite" aria-busy={loading}>
-        {status.kind === "error" && <p className="error">{status.message}. Try again in a moment.</p>}
-        {status.kind === "done" && status.data.results.length === 0 && (
-          <p className="empty">No one in the group’s network fits this request.</p>
-        )}
-        {status.kind === "done" && status.data.results.length > 0 && (
+        {status.kind === "loading" ? <p className="note">Reading profiles and ranking matches…</p> : null}
+        {status.kind === "error" ? <p className="note error">{status.message}. Try again in a moment.</p> : null}
+        {status.kind === "done" && status.data.results.length === 0 ? (
+          <p className="note">No one in the group’s network fits this request. Try fewer details.</p>
+        ) : null}
+        {status.kind === "done" && status.data.results.length > 0 ? (
           <ol className="results">
             {status.data.results.map((r) => (
-              <li key={r.url || r.name} className="card">
+              <li key={r.url || r.name} className="person">
                 <div className="head">
-                  <h2>{r.url ? <a href={r.url} target="_blank" rel="noreferrer">{r.name}</a> : r.name}</h2>
-                  {r.fit !== null && FIT_LABEL[r.fit] && <span className={`fit fit-${r.fit}`}>{FIT_LABEL[r.fit]}</span>}
+                  <span className="avatar" aria-hidden="true">
+                    {initials(r.name)}
+                  </span>
+                  <div className="ident">
+                    <h2 translate="no">
+                      {r.url ? (
+                        <a href={r.url} target="_blank" rel="noreferrer">
+                          {r.name}
+                        </a>
+                      ) : (
+                        r.name
+                      )}
+                    </h2>
+                    <p className="role">{r.role || "Role unknown"}</p>
+                    {r.location ? <p className="place">{r.location}</p> : null}
+                  </div>
+                  {r.fit !== null && FIT_LABEL[r.fit] ? (
+                    <span className={`fit fit-${r.fit}`}>{FIT_LABEL[r.fit]}</span>
+                  ) : null}
                 </div>
-                <p className="role">
-                  {r.role || "Role unknown"}
-                  {r.location && ` · ${r.location}`}
-                </p>
-                <p>{r.why}</p>
-                {r.evidence && <blockquote>“{r.evidence}”</blockquote>}
-                {r.best_route && <p className="route">{r.best_route}</p>}
-                {r.other_routes.length > 0 && (
-                  <ul className="others">
-                    {r.other_routes.map((line) => (
-                      <li key={line}>{line}</li>
-                    ))}
-                  </ul>
-                )}
+                <div className="body">
+                  <p className="why">{r.why}</p>
+                  {r.evidence ? <blockquote>“{r.evidence}”</blockquote> : null}
+                  {r.routes.length > 0 ? (
+                    <ul className="routes" aria-label={`Who knows ${r.name}`}>
+                      {r.routes.map((rt) => (
+                        <li key={rt.member} className={`route hue-${hueOf.get(rt.member) ?? 0}`}>
+                          <span className="dot" aria-hidden="true">
+                            {memberInitials.get(rt.member) ?? rt.name[0]}
+                          </span>
+                          <span className="who" translate={rt.you ? undefined : "no"}>
+                            {rt.you ? "You" : rt.name}
+                          </span>
+                          <span className="meter" aria-hidden="true">
+                            {TIER_LABEL.map((label, i) => (
+                              <i key={label} className={i <= rt.tier ? "on" : undefined} />
+                            ))}
+                          </span>
+                          <span className="tier">{TIER_LABEL[rt.tier]}</span>
+                          <span className="reason">{rt.reason}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
               </li>
             ))}
           </ol>
-        )}
+        ) : null}
       </section>
     </main>
   );
