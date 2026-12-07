@@ -10,6 +10,7 @@ from delta.strength import (
     CONNECTED,
     KNOW_WELL,
     describe,
+    for_searcher,
     message_tier,
     note_tier,
     route,
@@ -83,13 +84,19 @@ def test_routes_sort_by_tier_then_years_then_messages():
     assert [r.tier for r in carla] == [KNOW_WELL, KNOW_WELL]
 
 
-def test_describe_names_members_and_puts_the_searcher_first():
+def test_describe_puts_the_strongest_first_and_names_the_searcher():
     net = load(FIXTURE, today=TODAY)
     found = routes(net, "linkedin.com/in/ben-okoro", TODAY)
     assert describe(found, net)[0].startswith("Dan: close (Google contact note;")
     lines = describe(found, net, searcher="anna")
-    assert lines[0].startswith("You know them directly: acquainted (")
-    assert lines[1].startswith("Dan: close")
+    assert lines[0].startswith("Dan: close")
+    assert lines[1].startswith("You know them directly: acquainted (")
+
+
+def test_the_searcher_leads_only_on_a_tie():
+    net = load(FIXTURE, today=TODAY)
+    carla = routes(net, "linkedin.com/in/carla-diaz", TODAY)  # Anna and Dan both know well
+    assert [r.member for r in for_searcher(carla, "dan")] == ["dan", "anna"]
 
 
 @pytest.mark.skipif(not DEFAULT_DATA_DIR.exists(), reason="challenge data not present")

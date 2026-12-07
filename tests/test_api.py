@@ -35,6 +35,13 @@ def test_search_returns_people_with_routes(client):
     assert (second["name"], second["you"], second["tier"]) == ("Anna", False, 1)
 
 
+def test_routes_stay_strongest_first_when_the_searcher_is_weaker(client):
+    body = client.get("/api/search", params={"q": "python postgres", "as": "anna", "today": "2026-12-07"}).json()
+    first, second = body["results"][0]["routes"]
+    assert (first["member"], first["you"], first["tier_name"]) == ("dan", False, "close")
+    assert (second["member"], second["you"], second["tier_name"]) == ("anna", True, "acquainted")
+
+
 def test_search_rejects_unknown_member_and_short_queries(client):
     assert client.get("/api/search", params={"q": "python", "as": "zoe"}).status_code == 422
     assert client.get("/api/search", params={"q": "py"}).status_code == 422

@@ -9,6 +9,7 @@ from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel
 
 from . import db, search
+from .strength import for_searcher
 from .ingest import Network
 
 app = FastAPI(title="Pooled network search")
@@ -37,7 +38,7 @@ class ResultOut(BaseModel):
     fit: int | None
     why: str
     evidence: str
-    routes: list[RouteOut]  # strongest first; the searcher's own link leads
+    routes: list[RouteOut]  # strongest first; on a tie the searcher's own link leads
 
 
 class SearchOut(BaseModel):
@@ -90,7 +91,7 @@ def run_search(
                         tier_name=rt.tier_name,
                         reason=rt.reason,
                     )
-                    for rt in sorted(r.routes, key=lambda rt: rt.member != searcher)
+                    for rt in for_searcher(r.routes, searcher)
                 ],
             )
             for r in results

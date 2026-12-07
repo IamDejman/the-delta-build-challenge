@@ -92,10 +92,15 @@ def routes(net: Network, person_id: str, today: date) -> list[Route]:
     return sorted(found, key=lambda r: (r.tier, r.years, r.messages), reverse=True)
 
 
+def for_searcher(found: list[Route], searcher: str | None) -> list[Route]:
+    """Strongest first; on a tie the searcher's own link leads."""
+    return sorted(found, key=lambda r: (-r.tier, r.member != searcher))
+
+
 def describe(found: list[Route], net: Network, searcher: str | None = None) -> list[str]:
-    """One line per route: 'Tom: close (Google contact note; ...)'. The searcher's own link leads."""
+    """One line per route, strongest first: 'Tom: close (Google contact note; ...)'."""
     lines = []
-    for r in sorted(found, key=lambda r: r.member != searcher):
+    for r in for_searcher(found, searcher):
         who = "You know them directly" if r.member == searcher else net.members[r.member].name.split()[0]
         lines.append(f"{who}: {r.tier_name} ({r.reason})")
     return lines
