@@ -8,8 +8,10 @@ Each time a choice came up, we took the simpler option. They are listed here wit
 
 ### Ingest and merge
 
-- **In-memory model, not SQLite.** The data loads in well under a second on every run, so there is
-  no database file to build, migrate or keep in sync.
+- **Postgres holds the network; search runs in memory.** `ingest` drops and rebuilds three tables
+  (`member`, `person`, `edge`) from the files on every run, so there are no migrations. Search reads
+  all 543 people into memory and scores them in Python: at this size that is faster and simpler than
+  SQL full-text search.
 - **Members are found from the export folders.** Each `*_linkedin_export` folder is one member; their
   key is their first name in lowercase (`--as tom`). Their own profile URL is the one URL that takes
   part in every message they have.
