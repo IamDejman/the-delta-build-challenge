@@ -38,3 +38,19 @@ Each time a choice came up, we took the simpler option. They are listed here wit
   8 to 14, so 8 sits in the natural gap.
 - **The route says "Google contact note", not the note itself.** Tom's private notes stay private;
   the tier carries their meaning.
+
+### Search
+
+- **BM25 in plain Python, no embeddings.** Retrieval indexes the current role, about, skills and
+  Connections roles (not the noisy experience) and keeps the top 40 for Claude. A test checks that
+  every golden-set person is in that top 40.
+- **Claude reranks; code checks its evidence.** Each judgement must quote the profile exactly, or it
+  is dropped. Below fit 2 is dropped. Order is fit, then the best route's tier.
+- **Without Claude, relevance alone orders results.** Route tier only breaks ties between equal fit
+  scores; with no fit score it would push weak matches with close friends above strong matches.
+- **Names are not sent to Claude.** The reranker sees role, location, about, skills and history, which
+  is all it needs; names stay local.
+- **The LLM cache is local and gitignored** (`.cache/llm`). It holds text derived from the data pack,
+  which stays out of the repository.
+- **Server-side refusal fallback is on** (`fallbacks: "default"`), so a declined request is retried on
+  the model Anthropic recommends instead of failing.

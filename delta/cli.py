@@ -1,11 +1,11 @@
-"""Command line: `python -m delta.cli ingest` loads the files into Postgres."""
+"""Command line: `ingest` loads the files into Postgres; `search` answers one request."""
 
 from __future__ import annotations
 
 import argparse
 from datetime import date
 
-from . import db, ingest
+from . import db, ingest, search
 
 
 def cmd_ingest(args: argparse.Namespace) -> None:
@@ -16,6 +16,15 @@ def cmd_ingest(args: argparse.Namespace) -> None:
           f"({google_only} from Google contacts only), {len(net.edges)} relationships.")
 
 
+def cmd_search(args: argparse.Namespace) -> None:
+    net = db.load_network()
+    if args.searcher and args.searcher not in net.members:
+        raise SystemExit(f"--as must be one of: {', '.join(sorted(net.members))}")
+    results = search.search(net, args.request, args.today, args.searcher, args.location, args.limit,
+                            use_llm=not args.no_llm)
+    print(search.to_markdown(args.request, results))
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="delta")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -23,6 +32,14 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--data", default=ingest.DEFAULT_DATA_DIR)
     p.add_argument("--today", type=date.fromisoformat, default=date.today())
     p.set_defaults(func=cmd_ingest)
+    p = sub.add_parser("search", help="Find people for a request")
+    p.add_argument("request")
+    p.add_argument("--as", dest="searcher", help="Group member searching, e.g. tom")
+    p.add_argument("--location", help="Only people in this city (unknown locations pass)")
+    p.add_argument("--today", type=date.fromisoformat, default=date.today())
+    p.add_argument("--limit", type=int, default=10)
+    p.add_argument("--no-llm", action="store_true", help="Retrieval scores only")
+    p.set_defaults(func=cmd_search)
     args = parser.parse_args(argv)
     args.func(args)
 
