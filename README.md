@@ -48,10 +48,14 @@ Add `--no-llm` to force that.
    search terms. BM25 picks the top 40 profiles. Claude scores each for fit (0 to 3), writes why, and
    quotes the profile; code drops any quote that is not in the profile and anything below fit 2.
    Results order by fit, then by the strength of the best route.
-4. **Interfaces.** A CLI (`delta/cli.py`), a FastAPI service (`delta/api.py`) and a one-page
+4. **Draft the intro** (`delta/intro.py`). Each result has a "Draft a note" button. One more Claude
+   call writes a short note from the searcher to the member on the best route, or to the person when
+   the searcher knows them directly, using only the request, the quote and the tie. The member edits
+   it, copies it and sends it themselves: the tool contacts no one.
+5. **Interfaces.** A CLI (`delta/cli.py`), a FastAPI service (`delta/api.py`) and a one-page
    Next.js app (`web/`). A member types a request or taps one of the six example requests, picks
    who is searching, and gets one row per person: who they are, why they fit, and who knows them.
-5. **Eval** (`eval/`). An AI-labelled golden set for the six requests (I spot-checked three by
+6. **Eval** (`eval/`). An AI-labelled golden set for the six requests (I spot-checked three by
    hand): who must appear, who is acceptable, and decoys that look right but are not.
    `eval/run.py` scores a run and writes `results.md`. Names live only there; the ranking code has
    no names and no per-request rules.
@@ -172,11 +176,22 @@ Each time a choice came up, we took the simpler option. They are listed here wit
 - **Next.js proxies `/api` to FastAPI** through a rewrite, so the browser talks to one origin and the
   API needs no CORS setup.
 
+### Draft the intro
+
+- **One call per click, not per search.** Drafting every result up front would add ten calls to each
+  search, and most results never need a note. A draft takes a few seconds and is cached.
+- **Names never reach Claude.** The prompt says `[TO]` and `[PERSON]`; code fills in the names and
+  adds the sender's first name as the signature.
+- **The tie sets the tone but is never named.** A weak tie gets an ask that is easy to refuse.
+- **Without Claude a template writes the note**, so the button still works offline.
+- **Copy, not send.** The member edits the note and sends it from their own account.
+
 ## How I used AI
 
 - **Claude Code wrote the code** from my spec and build order, under rules I set: emails are
   match keys only, and the ranking code holds no names or per-request rules.
-- **Claude Opus 5.5 runs inside the product**, parsing each request and reranking the top 40.
+- **Claude Opus 5.5 runs inside the product**, parsing each request, reranking the top 40
+  and drafting intro notes.
 - **Claude labelled the golden set**, and I spot-checked three by hand.
 - **I caught a results run made without the rerank.** It showed the 5 decoys that retrieval alone
   lets through, so I reran it with Claude's rerank.
@@ -187,7 +202,6 @@ Each time a choice came up, we took the simpler option. They are listed here wit
 - Grow the golden set past six requests, and add requests where the answer is nobody.
 - Sign-in per member, so "searching as" comes from the session and each member's private notes stay
   theirs.
-- A "draft the intro" button that writes the ask to the member on the best route.
 - Feedback on results ("intro made", "not relevant") to tune the tiers and the rerank.
 - Postgres full-text search or embeddings once the pool is too big to score in memory.
 
@@ -210,7 +224,8 @@ data as borrowed.
 - **Minimum data shown.** Results show name, role, location, LinkedIn URL and the routes. Emails
   are used only to match records and are never displayed.
 - **Minimum data sent out.** Claude sees role, location, about, skills and work history. It never
-  sees name fields, emails, notes or messages. For production, use the Anthropic API under a data
+  sees name fields, emails, notes or messages. A draft note sends only the request, the profile quote
+  and the tie strength. For production, use the Anthropic API under a data
   processing agreement.
 - **Private to the group.** It runs locally with no public deployment. The data pack, `optout.txt`
   and anything derived from the data (`.cache/`) are gitignored and never committed.

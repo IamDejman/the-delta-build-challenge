@@ -378,6 +378,60 @@ blockquote {
   line-height: 1.4;
 }
 
+/* Draft note */
+
+.draft {
+  grid-column: 3;
+  margin-top: 20px;
+}
+
+.draft.open {
+  grid-column: 2 / -1;
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+.draft button {
+  min-height: 36px;
+  padding: 6px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.draft button:hover:not(:disabled) {
+  background: var(--accent-tint);
+}
+
+.draft button:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.draft textarea {
+  min-height: 0;
+  field-sizing: content; /* grow with the note; rows is the fallback */
+  padding: 12px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.draft textarea:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-tint);
+}
+
+.draft .error {
+  margin: 8px 0 0;
+  font-size: 14px;
+}
+
 @media (max-width: 900px) {
   main {
     padding: 40px 24px 80px;
@@ -393,8 +447,15 @@ blockquote {
   }
 
   .why,
-  .routes {
+  .routes,
+  .draft {
     padding-left: 58px;
+  }
+
+  .draft,
+  .draft.open {
+    grid-column: 1 / -1;
+    margin-top: 0;
   }
 
   .routes {
@@ -450,7 +511,8 @@ blockquote {
   }
 
   .why,
-  .routes {
+  .routes,
+  .draft {
     padding-left: 0;
   }
 }

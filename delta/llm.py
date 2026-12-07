@@ -38,10 +38,10 @@ def ask(system: str, prompt: str, schema: type[T], effort: str = "medium") -> T 
         )
     # TypeError is what the SDK raises when no credentials are configured at all.
     except (anthropic.AnthropicError, TypeError) as exc:
-        _warn(f"Claude unavailable ({type(exc).__name__}); showing retrieval scores only.")
+        _warn(f"Claude unavailable ({type(exc).__name__}); continuing without it.")
         return None
     if response.stop_reason == "refusal" or response.parsed_output is None:
-        _warn(f"Claude returned no answer (stop reason: {response.stop_reason}); showing retrieval scores only.")
+        _warn(f"Claude returned no answer (stop reason: {response.stop_reason}); continuing without it.")
         return None
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(response.parsed_output.model_dump_json(), encoding="utf-8")

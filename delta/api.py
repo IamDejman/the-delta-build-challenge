@@ -6,9 +6,9 @@ from datetime import date
 from functools import lru_cache
 
 from fastapi import FastAPI, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from . import db, search
+from . import db, intro, search
 from .strength import for_searcher
 from .ingest import Network
 
@@ -45,6 +45,19 @@ class SearchOut(BaseModel):
     request: str
     used_claude: bool
     results: list[ResultOut]
+
+
+class IntroIn(BaseModel):
+    request: str = Field(min_length=3, max_length=500)
+    person: str = Field(min_length=1, max_length=200)  # full name, filled in locally, never sent to Claude
+    evidence: str = Field("", max_length=500)
+    member: str  # key of the member on the best route; the searcher's own key when they know them directly
+    tier: int = Field(ge=0, le=3)
+    searcher: str | None = None
+
+
+class IntroOut(BaseModel):
+    note: str
 
 
 @lru_cache(maxsize=1)
@@ -97,3 +110,22 @@ def run_search(
             for r in results
         ],
     )
+
+
+@app.post("/api/intro")
+def draft_intro(body: IntroIn) -> IntroOut:
+    """Draft a note for the searcher to edit and send themselves. Nothing is sent to anyone."""
+    net = network()
+    for key in (body.member, body.searcher):
+        if key and key not in net.members:
+            raise HTTPException(422, f"members are: {', '.join(sorted(net.members))}")
+    first = lambda key: net.members[key].name.split()[0]  # noqa: E731
+    note = intro.draft(
+        body.request,
+        body.evidence,
+        body.tier,
+        body.person,
+        member=None if body.member == body.searcher else first(body.member),
+        sender=first(body.searcher) if body.searcher else None,
+    )
+    return IntroOut(note=note)
