@@ -210,6 +210,10 @@ textarea::placeholder {
   color: var(--error);
 }
 
+.fallback {
+  margin-bottom: 16px;
+}
+
 .cols,
 .person {
   display: grid;

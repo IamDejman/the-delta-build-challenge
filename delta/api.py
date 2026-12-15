@@ -43,7 +43,7 @@ class ResultOut(BaseModel):
 
 class SearchOut(BaseModel):
     request: str
-    used_claude: bool
+    keyword_only: bool  # Claude was unavailable, so results are unranked keyword matches
     results: list[ResultOut]
 
 
@@ -84,7 +84,7 @@ def run_search(
     results = search.search(net, q, today or date.today(), searcher or None, location or None)
     return SearchOut(
         request=q,
-        used_claude=any(r.fit is not None for r in results),
+        keyword_only=any(r.fit is None for r in results),
         results=[
             ResultOut(
                 name=r.person.name,
