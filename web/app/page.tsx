@@ -25,7 +25,7 @@ type Result = {
   routes: Route[];
 };
 
-type SearchResponse = { request: string; used_claude: boolean; results: Result[] };
+type SearchResponse = { request: string; keyword_only: boolean; results: Result[] };
 
 type Status =
   | { kind: "idle" }
@@ -257,6 +257,9 @@ export default function Page() {
         ) : null}
         {status.kind === "done" && status.data.results.length > 0 ? (
           <>
+            {status.data.keyword_only ? (
+              <p className="note fallback">Keyword matches only. The AI ranking is unavailable right now.</p>
+            ) : null}
             <div className="cols" aria-hidden="true">
               <span>Person</span>
               <span>Why they fit</span>

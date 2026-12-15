@@ -27,7 +27,7 @@ def test_members(client):
 
 def test_search_returns_people_with_routes(client):
     body = client.get("/api/search", params={"q": "python postgres", "as": "dan", "today": "2026-12-07"}).json()
-    assert body["used_claude"] is False
+    assert body["keyword_only"] is True
     top = body["results"][0]
     assert top["name"] == "Ben Okoro"
     first, second = top["routes"]
