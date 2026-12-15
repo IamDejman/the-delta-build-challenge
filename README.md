@@ -160,6 +160,9 @@ Each time a choice came up, we took the simpler option. They are listed here wit
   scores; with no fit score it would push weak matches with close friends above strong matches.
 - **Name fields are not sent to Claude.** The reranker sees role, location, about, skills and
   history, which is all it needs; the name fields stay local.
+- **A full name in the request returns that person directly.** "Who knows Katrin Vogelsang?" matches
+  the name in code and shows the routes, with no retrieval and no Claude call. A first name alone
+  does not match.
 - **The LLM cache is local and gitignored** (`.cache/llm`). It holds text derived from the data pack,
   which stays out of the repository.
 

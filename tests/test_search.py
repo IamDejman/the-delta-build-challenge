@@ -57,6 +57,14 @@ def test_without_claude_results_order_by_retrieval_score(net, fake_llm):
     assert results[0].why.startswith("Matches: ")
 
 
+def test_a_request_that_names_someone_returns_them_without_claude(net, fake_llm):
+    results = search.search(net, "Who knows ben OKORO?", TODAY, searcher="dan")
+    assert [r.person.id for r in results] == [BEN]
+    assert (results[0].fit, results[0].why) == (3, "Named in your request.")
+    assert results[0].route_lines[0].startswith("You know them directly: close")
+    assert search.search(net, "Ben", TODAY, use_llm=False) == []  # a first name alone is not a name match
+
+
 def test_location_flag_filters_hard_but_unknown_passes(net, fake_llm):
     results = search.search(net, "engineer sales fractional cfo", TODAY, location="Munich")
     ids = {r.person.id for r in results}

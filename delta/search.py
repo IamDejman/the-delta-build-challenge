@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 
 from . import llm
 from .ingest import Network, Person
-from .normalize import norm_location, strip_accents
+from .normalize import norm_location, norm_name, strip_accents
 from .strength import Route, describe, routes
 
 RETRIEVE = 40
@@ -115,6 +115,12 @@ def _boost(p: Person, q: Query) -> float:
     return factor
 
 
+def named(net: Network, request: str) -> list[Person]:
+    """People whose full name is in the request. Matched here: names are not indexed or sent to Claude."""
+    words = set(norm_name(request).split())
+    return [p for p in net.people.values() if len(n := norm_name(p.name).split()) > 1 and set(n) <= words]
+
+
 def evidence_ok(quote: str, text: str) -> bool:
     squash = lambda s: " ".join(s.lower().split()).strip(" .\"'")  # noqa: E731
     return bool(squash(quote)) and squash(quote) in squash(text)
@@ -147,6 +153,13 @@ def search(
     limit: int = 10,
     use_llm: bool = True,
 ) -> list[Result]:
+    hits = named(net, request)
+    if hits:  # the request is about these people: no retrieval and no Claude call
+        found = [Result(p, 0.0, fit=3, why="Named in your request.", routes=routes(net, p.id, today)) for p in hits]
+        found.sort(key=lambda r: r.routes[0].tier if r.routes else -1, reverse=True)
+        for r in found:
+            r.route_lines = describe(r.routes, net, searcher)
+        return found[:limit]
     query = llm.ask(PARSE_SYSTEM.format(today=today), request, Query, effort="low") if use_llm else None
     query = query or Query(search_terms=[])
     terms = tokens(request) + [t for phrase in query.search_terms for t in tokens(phrase)]
